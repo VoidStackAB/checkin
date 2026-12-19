@@ -2,6 +2,7 @@ import {
   MEMBERS_TAB,
   GROUPS_TAB,
   MEMBER_GROUPS_TAB,
+  KONFIGURERA_TAB,
   checkinsTabTitle,
 } from './constants.js';
 
@@ -9,9 +10,54 @@ export function createInMemorySheetsAdapter() {
   let membersTab = null;
   let groupsTab = null;
   let memberGroupsTab = null;
+  let konfigureraTab = null;
   const checkinTabs = new Map();
 
   return {
+    async getKonfigureraTabMeta() {
+      if (!konfigureraTab) {
+        return { exists: false, headers: null };
+      }
+      return { exists: true, headers: [...konfigureraTab.headers] };
+    },
+
+    async createKonfigureraTab(headers) {
+      if (konfigureraTab) {
+        throw new Error('konfigurera tab already exists');
+      }
+      konfigureraTab = { headers: [...headers], rows: [] };
+    },
+
+    async listKonfigureraRows() {
+      return konfigureraTab?.rows.map((row) => ({ ...row })) ?? [];
+    },
+
+    async appendKonfigureraRow(row) {
+      if (!konfigureraTab) {
+        throw new Error('konfigurera tab not initialized');
+      }
+      konfigureraTab.rows.push({
+        key: row.key ?? '',
+        value: row.value ?? '',
+      });
+    },
+
+    async updateKonfigureraValue(sheetRow, value) {
+      if (!konfigureraTab) {
+        throw new Error('konfigurera tab not initialized');
+      }
+      const index = sheetRow - 2;
+      if (index < 0 || index >= konfigureraTab.rows.length) {
+        throw new Error('konfigurera row not found');
+      }
+      konfigureraTab.rows[index] = {
+        ...konfigureraTab.rows[index],
+        value,
+      };
+    },
+
+    invalidateKonfigureraCache() {},
+
     async getMembersTabMeta() {
       if (!membersTab) {
         return { exists: false, headers: null };
@@ -134,6 +180,21 @@ export function createInMemorySheetsAdapter() {
 
     async appendCheckinRow(year, row) {
       return this.appendCheckinRowByTitle(checkinsTabTitle(year), row);
+    },
+
+    /** @internal test helper */
+    _konfigureraSnapshot() {
+      return konfigureraTab
+        ? { title: KONFIGURERA_TAB, ...konfigureraTab }
+        : null;
+    },
+
+    /** @internal test helper: seed konfigurera without going through create */
+    _seedKonfigurera({ headers, rows }) {
+      konfigureraTab = {
+        headers: [...headers],
+        rows: rows.map((row) => ({ ...row })),
+      };
     },
 
     /** @internal test helper */

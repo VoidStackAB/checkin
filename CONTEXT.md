@@ -48,6 +48,10 @@ _Avoid_: Login session, server-side member session, assuming localStorage implie
 Settings control that clears **On-device member identity** after a destructive confirm, then returns to onboarding. Trigger: *Byt person på telefonen*; confirm dialog explains that PIN and **Data processing consent** stay and the next person must onboard or link. **Club unlock** and consent are unchanged (same browser). Does not delete the **Member** row or check-ins in Sheets.
 _Avoid_: Logout, sign out, clearing GDPR or PIN, implying the previous **Member** is removed from the club
 
+**Konfigurera sheet**:
+The Google Sheets tab `konfigurera` with headers `key`, `value`. Holds club settings coaches can edit; the live **Club PIN** is the `pin` row. Created on API startup if missing. Existing keys and other tabs are never deleted by this setup.
+_Avoid_: Putting the PIN only in `.env` after the sheet exists, overwriting unrelated konfigurera rows, renaming the `key`/`value` headers
+
 **Members sheet**:
 The persistent Google Sheets tab listing every **Member** (one row per `memberId`); if the tab is missing on first registration, the app creates the tab and header row—coaches only need an empty spreadsheet shared with the service account. If the tab exists but row 1 is not the canonical headers, the API refuses read/write until a coach fixes or deletes the tab (no silent header overwrite or column guessing). `createdAt` is set by the server at registration as a wall-clock timestamp in the **Club calendar timezone** (same zone as **Check-in**).
 _Avoid_: Yearly attendance tabs (`checkins_YYYY`), assuming coaches hand-type every column header before first use, renaming headers for readability without updating the app, UTC-only timestamps on member rows
@@ -93,8 +97,8 @@ The full name stored on a **Check-in** row (`displayName` column): trimmed `firs
 _Avoid_: First-name-only in the log, live lookup from Sheets on every check-in in slice #5, assuming coaches edit names on old attendance rows
 
 **Club PIN**:
-A shared secret code that unlocks the app; length is defined only in server config (`CLUB_PIN`), not fixed to four digits. Validated only on the server.
-_Avoid_: Password, login code; implying a fixed digit count in the UI (no `maxLength`, no “four digits” hint)
+A shared secret code that unlocks the app; length is not fixed to four digits. Validated only on the server. On startup the API reads key `pin` from the **Konfigurera sheet** and caches it in memory; if that tab or value is missing, it uses `CLUB_PIN` from env and writes that fallback into the sheet without deleting existing rows. Unlock checks use the cached PIN. When the club calendar date changes, the API refreshes the cache from the sheet in the background.
+_Avoid_: Password, login code; implying a fixed digit count in the UI (no `maxLength`, no “four digits” hint); treating `.env` as the live PIN after the sheet has a value
 
 **Club unlock**:
 The app is past the PIN gate for this browser; not a **Member** login. Represented by a signed httpOnly cookie that lasts until the browser clears it. The server rejects the cookie if **Club PIN** in config no longer matches the PIN that was used to issue it (e.g. deploy/restart with a new PIN).
@@ -291,7 +295,7 @@ _Avoid_: Using “Incheckning” as the app title (use for action copy later, e.
 - Unlock rate limit: in-memory cap on `POST /api/unlock` only (e.g. 10 failures / IP / 15 min) → `429` `{ "error": "rate_limited" }`
 - Tests (slice #2+): `node --test` in `api/`; root `npm test` runs `npm test -w api`; Sheets tests inject `sheetsAdapter` (in-memory), no live sheet in CI
 - Web API calls: shared `apiFetch` with `credentials: 'include'`. Unlock cookie name `checkin_unlock`: `SameSite=Lax`, `httpOnly`, `Path=/`
-- PIN slice boot: API refuses to start without `CLUB_PIN` and `SESSION_SECRET`
+- PIN slice boot: API refuses to start without `CLUB_PIN` and `SESSION_SECRET`. After Sheets are configured, startup loads **Club PIN** from **Konfigurera sheet** key `pin`, creating the tab and seeding from `CLUB_PIN` when the value is missing. The PIN stays cached in memory; a new club calendar date triggers a background refresh from the sheet
 - Protected `/api/*` without unlock: `401` `{ "error": "unlock_required" }`
 - Modules: ESM in both `api` and `web` (`"type": "module"`)
 - Google credentials: `GOOGLE_SERVICE_ACCOUNT` is a filesystem path to service-account JSON (not inline JSON in v1)

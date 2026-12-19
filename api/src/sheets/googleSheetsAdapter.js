@@ -4,6 +4,7 @@ import {
   MEMBERS_TAB,
   GROUPS_TAB,
   MEMBER_GROUPS_TAB,
+  KONFIGURERA_TAB,
   checkinsTabTitle,
 } from './constants.js';
 import { mapGoogleError } from './errors.js';
@@ -19,6 +20,8 @@ const CACHE_KEYS = {
   groupsRows: 'groups:rows',
   memberGroupsMeta: 'memberGroups:meta',
   memberGroupsRows: 'memberGroups:rows',
+  konfigureraMeta: 'konfigurera:meta',
+  konfigureraRows: 'konfigurera:rows',
   checkinsMeta: (title) => `checkins:meta:${title}`,
   checkinsRows: (title) => `checkins:rows:${title}`,
 };
@@ -61,6 +64,11 @@ export function createGoogleSheetsAdapter(config) {
     cache.invalidate(CACHE_KEYS.memberGroupsRows);
   }
 
+  function invalidateKonfigureraCache() {
+    cache.invalidate(CACHE_KEYS.konfigureraMeta);
+    cache.invalidate(CACHE_KEYS.konfigureraRows);
+  }
+
   function invalidateCheckinsCache(title) {
     cache.invalidate(CACHE_KEYS.checkinsMeta(title));
     cache.invalidate(CACHE_KEYS.checkinsRows(title));
@@ -77,6 +85,7 @@ export function createGoogleSheetsAdapter(config) {
     invalidateMembersCache();
     invalidateGroupsCache();
     invalidateMemberGroupsCache();
+    invalidateKonfigureraCache();
   }
 
   async function getSpreadsheetTitles() {
@@ -135,6 +144,68 @@ export function createGoogleSheetsAdapter(config) {
         requestBody: { values: [headers] },
       });
     });
+  }
+
+  async function getKonfigureraTabMeta() {
+    const cached = cache.get(CACHE_KEYS.konfigureraMeta);
+    if (cached) {
+      return cached;
+    }
+    const meta = await getTabMeta(KONFIGURERA_TAB);
+    cache.set(CACHE_KEYS.konfigureraMeta, meta);
+    return meta;
+  }
+
+  async function createKonfigureraTab(headers) {
+    await createTab(KONFIGURERA_TAB, headers);
+    invalidateKonfigureraCache();
+  }
+
+  async function listKonfigureraRows() {
+    const cached = cache.get(CACHE_KEYS.konfigureraRows);
+    if (cached) {
+      return cached;
+    }
+    const res = await withGoogle(() =>
+      sheets.spreadsheets.values.get({
+        spreadsheetId,
+        range: `${KONFIGURERA_TAB}!A2:B`,
+      }),
+    );
+    const rows = res.data.values ?? [];
+    const parsed = rows.map((row) => ({
+      key: (row[0] ?? '').toString(),
+      value: (row[1] ?? '').toString(),
+    }));
+    cache.set(CACHE_KEYS.konfigureraRows, parsed);
+    return parsed;
+  }
+
+  async function appendKonfigureraRow(row) {
+    await withGoogle(() =>
+      sheets.spreadsheets.values.append({
+        spreadsheetId,
+        range: `${KONFIGURERA_TAB}!A:B`,
+        valueInputOption: 'RAW',
+        insertDataOption: 'INSERT_ROWS',
+        requestBody: {
+          values: [[row.key, row.value]],
+        },
+      }),
+    );
+    invalidateKonfigureraCache();
+  }
+
+  async function updateKonfigureraValue(sheetRow, value) {
+    await withGoogle(() =>
+      sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `${KONFIGURERA_TAB}!B${sheetRow}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [[value]] },
+      }),
+    );
+    invalidateKonfigureraCache();
   }
 
   async function getMembersTabMeta() {
@@ -404,6 +475,15 @@ export function createGoogleSheetsAdapter(config) {
   }
 
   return {
+    getKonfigureraTabMeta,
+    createKonfigureraTab,
+    listKonfigureraRows,
+    appendKonfigureraRow,
+    updateKonfigureraValue,
+    invalidateKonfigureraCache() {
+      invalidateSpreadsheetCache();
+      invalidateKonfigureraCache();
+    },
     getMembersTabMeta,
     createMembersTab,
     listMemberRows,

@@ -5,6 +5,7 @@ export function createSessionRouter(config) {
   const router = Router();
 
   router.get('/session', (req, res) => {
+    config.clubPinCache?.maybeRefresh();
     res.json({ unlocked: isRequestUnlocked(req, config) });
   });
 

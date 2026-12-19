@@ -1,3 +1,9 @@
+export const KONFIGURERA_TAB = 'konfigurera';
+
+export const KONFIGURERA_HEADERS = ['key', 'value'];
+
+export const KONFIGURERA_PIN_KEY = 'pin';
+
 export const MEMBERS_TAB = 'members';
 
 export const MEMBERS_HEADERS = [

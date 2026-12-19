@@ -19,6 +19,7 @@ export function createRequireUnlock(config) {
     if (isPublicApiRoute(req)) {
       return next();
     }
+    config.clubPinCache?.maybeRefresh();
     if (isRequestUnlocked(req, config)) {
       return next();
     }

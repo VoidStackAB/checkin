@@ -16,6 +16,7 @@ export function createUnlockRouter(config) {
   const router = Router();
 
   router.post('/unlock', (req, res) => {
+    config.clubPinCache?.maybeRefresh();
     const ip = clientIp(req);
 
     if (isRateLimited(ip)) {

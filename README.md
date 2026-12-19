@@ -45,7 +45,7 @@ Copy `.env.example` to `.env`. The API exits on startup if required variables ar
 | `PORT` | Optional | API port (default `3000`) |
 | `TZ` | Optional | Process timezone (API defaults to `Europe/Stockholm`) |
 | `SESSION_SECRET` | PIN slice (#2) | Signs the club-unlock and trainer session cookies |
-| `CLUB_PIN` | PIN slice (#2) | Club PIN (server only; length not fixed) |
+| `CLUB_PIN` | PIN slice (#2) | Fallback club PIN if the `konfigurera` sheet has no `pin` value (server only; length not fixed) |
 | `TRAINER_PIN` | Always | Trainer-only password gating the `/report` page (use a value different from `CLUB_PIN`) |
 | `COOKIE_SECURE` | Optional | Set `true` to force `Secure` cookies in development |
 | `SPREADSHEET_ID` | Sheets slice (#4)+ | Google Spreadsheet ID |
@@ -73,6 +73,16 @@ CONTEXT.md    Domain glossary and scaffold decisions
 5. Share the spreadsheet with the service account email (from the JSON `client_email`) as **Editor**.
 
 On first member registration the API creates a `members` tab with headers (`memberId`, `firstName`, `lastName`, `optOutRanking`, `createdAt`). Do not rename those headers manually — fix or delete the tab and register again if the sheet was misconfigured.
+
+### Club PIN (`konfigurera`)
+
+On startup the API reads the club PIN from a `konfigurera` tab (headers `key`, `value`) and keeps it in memory. Unlock checks use that cached PIN and do not fetch Sheets. When the club calendar date changes, the API refreshes the PIN from the sheet in the background. Coaches change the PIN by editing the `pin` row; the new value is picked up on the next date refresh.
+
+| key | value |
+|-----|-------|
+| `pin` | (club PIN) |
+
+If the tab is missing, the API creates it and writes `pin` from `CLUB_PIN` in `.env`. If the tab exists but the `pin` key is missing or empty, the API appends or fills that value from `CLUB_PIN`. Existing rows, other keys, and other tabs are left unchanged. If the tab exists with unexpected headers, the API leaves it untouched and uses `CLUB_PIN`.
 
 ### Groups
 
@@ -121,7 +131,7 @@ Production uses a **dedicated subdomain**, **host Caddy** (you append a snippet 
 |----------|----------|--------|
 | `NODE_ENV` | In Docker | Compose sets `production` on the container (**Secure** cookie). Optional in `.env` for `npm start` on the VPS |
 | `SESSION_SECRET` | Yes | Long random string |
-| `CLUB_PIN` | Yes | Club PIN (server only) |
+| `CLUB_PIN` | Yes | Fallback club PIN if `konfigurera` has no `pin` (server only) |
 | `TRAINER_PIN` | Yes | Trainer-only password for `/report` (different from `CLUB_PIN`) |
 | `SPREADSHEET_ID` | Yes | Google Spreadsheet ID |
 | `GOOGLE_SERVICE_ACCOUNT` | Yes | `../api-key.json` in `.env` (file at repo root; container `checkin-api` uses `/app/api-key.json`) |
